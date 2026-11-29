@@ -6,7 +6,12 @@ import {
   verifySessionToken,
 } from '../src/lib/auth.js';
 import { computeStreak } from '../src/lib/habits.js';
-import { CreateHabitSchema, RegisterSchema, parseHabitId } from '../src/lib/validation.js';
+import {
+  CreateHabitSchema,
+  RegisterSchema,
+  UpdateHabitSchema,
+  parseHabitId,
+} from '../src/lib/validation.js';
 
 describe('auth, streak & validation unit tests', () => {
   it('hashes and verifies passwords with scrypt', async () => {
@@ -53,6 +58,10 @@ describe('auth, streak & validation unit tests', () => {
     expect(() =>
       CreateHabitSchema.parse({ title: 'X', cadence: 'daily', targetMinutes: 20 }),
     ).toThrow();
+    expect(UpdateHabitSchema.parse({ title: 'Updated habit' })).toEqual({
+      title: 'Updated habit',
+    });
+    expect(() => UpdateHabitSchema.parse({})).toThrow();
     expect(parseHabitId('12')).toBe(12);
     expect(parseHabitId('-1')).toBeNull();
     expect(parseHabitId('abc')).toBeNull();

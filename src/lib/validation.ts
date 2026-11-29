@@ -17,6 +17,17 @@ export const CreateHabitSchema = z.object({
   targetMinutes: z.coerce.number().int().min(1).max(480).default(20),
 });
 
+export const UpdateHabitSchema = z
+  .object({
+    title: z.string().trim().min(2, 'Title must be at least 2 characters').max(120).optional(),
+    cadence: z.enum(['daily', 'weekdays']).optional(),
+    targetMinutes: z.coerce.number().int().min(1).max(480).optional(),
+  })
+  .refine(
+    (v) => v.title !== undefined || v.cadence !== undefined || v.targetMinutes !== undefined,
+    'Provide at least one field to update.',
+  );
+
 export function parseHabitId(raw: string): number | null {
   const n = Number(raw);
   return Number.isSafeInteger(n) && n > 0 ? n : null;

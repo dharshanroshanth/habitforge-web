@@ -59,12 +59,24 @@ try {
   await page.click('button:has-text("Add habit")');
   await page.waitForSelector('text=Ship clean CI checks');
 
-  // 3. Toggle today's completion and verify persistence across full page reload
+  // 3. Toggle today's completion and test Edit + Filter + reload persistence
   await page.click('button[aria-label="Toggle Ship clean CI checks"]');
   await page.waitForSelector('text=1/1');
+  await page.click('button[aria-label="Edit Ship clean CI checks"]');
+  await page.fill('input[aria-label="Edit habit title"]', 'Ship clean CI + CRUD');
+  await page.fill('input[aria-label="Edit minutes"]', '35');
+  await page.click('button:has-text("Save")');
+  await page.waitForSelector('text=Ship clean CI + CRUD');
+  await page.click('button:has-text("pending")');
+  await page.waitForSelector('text=No pending habits match this view.');
+  await page.click('button:has-text("done")');
+  await page.waitForSelector('text=Ship clean CI + CRUD');
+  await page.click('button:has-text("all")');
+
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForSelector('text=1/1');
   await page.waitForSelector('text=1d streak');
+  await page.waitForSelector('text=Ship clean CI + CRUD');
 
   // 4. Sign out and sign back in
   await page.click('button:has-text("Sign out")');
@@ -72,10 +84,10 @@ try {
   await page.fill('#email', email);
   await page.fill('#password', 'StrongPass!123');
   await page.click('button[type="submit"]');
-  await page.waitForSelector('text=Ship clean CI checks');
+  await page.waitForSelector('text=Ship clean CI + CRUD');
 
   // 5. Remove habit
-  await page.click('button[aria-label="Delete Ship clean CI checks"]');
+  await page.click('button[aria-label="Delete Ship clean CI + CRUD"]');
   await page.waitForSelector('text=No habits added yet');
 
   assert.deepEqual(errors, [], `Browser errors detected: ${errors.join('; ')}`);

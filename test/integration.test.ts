@@ -9,6 +9,7 @@ import {
   listUserHabits,
   registerUser,
   toggleHabitCompletion,
+  updateUserHabit,
 } from '../src/lib/habits.js';
 
 const DB_URL =
@@ -74,14 +75,28 @@ describe('HabitForge PostgreSQL integration', () => {
       targetMinutes: 15,
     });
 
-    // Bob cannot see, toggle, or delete Alice's habit
+    // Bob cannot see, update, toggle, or delete Alice's habit
     expect(await listUserHabits(pool, bob.id)).toEqual([]);
+    expect(
+      await updateUserHabit(pool, bob.id, habit.id, { title: 'Hacked title' }, '2026-11-29'),
+    ).toBeNull();
     expect(await toggleHabitCompletion(pool, bob.id, habit.id, '2026-11-29')).toBeNull();
     expect(await deleteUserHabit(pool, bob.id, habit.id)).toBe(false);
 
-    // Alice toggles ON -> streak 1, then OFF -> streak 0
+    // Alice toggles ON -> streak 1, updates habit cleanly without losing streak, then OFF -> streak 0
     const on = await toggleHabitCompletion(pool, alice.id, habit.id, '2026-11-29');
     expect(on?.completedToday).toBe(true);
+    const updated = await updateUserHabit(
+      pool,
+      alice.id,
+      habit.id,
+      { title: 'Read 20 pages', targetMinutes: 30 },
+      '2026-11-29',
+    );
+    expect(updated?.title).toBe('Read 20 pages');
+    expect(updated?.targetMinutes).toBe(30);
+    expect(updated?.completedToday).toBe(true);
+    expect(updated?.streakDays).toBe(1);
     let aliceList = await listUserHabits(pool, alice.id, '2026-11-29');
     expect(aliceList[0]?.completedToday).toBe(true);
     expect(aliceList[0]?.streakDays).toBe(1);

@@ -44,6 +44,11 @@ export function HabitBoard({ initialUser, initialHabits }: Props) {
   const [title, setTitle] = useState('');
   const [cadence, setCadence] = useState<'daily' | 'weekdays'>('daily');
   const [targetMinutes, setTargetMinutes] = useState('25');
+  const [filter, setFilter] = useState<'all' | 'pending' | 'done'>('all');
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCadence, setEditCadence] = useState<'daily' | 'weekdays'>('daily');
+  const [editMinutes, setEditMinutes] = useState('20');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -132,11 +137,55 @@ export function HabitBoard({ initialUser, initialHabits }: Props) {
       setError('Failed to delete habit.');
       return;
     }
+    if (editingId === habitId) setEditingId(null);
     setHabits((prev) => prev.filter((h) => h.id !== habitId));
   }
 
+  function startEdit(habit: HabitItem) {
+    setError(null);
+    setEditingId(habit.id);
+    setEditTitle(habit.title);
+    setEditCadence(habit.cadence);
+    setEditMinutes(String(habit.targetMinutes));
+  }
+
+  async function handleSaveEdit(e: React.FormEvent, habitId: number) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/habits/${habitId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: editTitle,
+          cadence: editCadence,
+          targetMinutes: Number(editMinutes) || 20,
+        }),
+      });
+      const data = (await res.json()) as { habit?: HabitItem; message?: string };
+      if (!res.ok || !data.habit) {
+        setError(data.message ?? 'Could not update habit.');
+        return;
+      }
+      setHabits((prev) => prev.map((h) => (h.id === habitId ? data.habit! : h)));
+      setEditingId(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const completedCount = habits.filter((h) => h.completedToday).length;
+  const completedMinutes = habits
+    .filter((h) => h.completedToday)
+    .reduce((sum, h) => sum + h.targetMinutes, 0);
+  const totalMinutes = habits.reduce((sum, h) => sum + h.targetMinutes, 0);
   const bestStreak = habits.reduce((max, h) => Math.max(max, h.streakDays), 0);
+  const visibleHabits = habits.filter((h) => {
+    if (filter === 'pending') return !h.completedToday;
+    if (filter === 'done') return h.completedToday;
+    return true;
+  });
 
   return (
     <main className="page-shell">
@@ -277,6 +326,9 @@ export function HabitBoard({ initialUser, initialHabits }: Props) {
               <div className="stat-value mono">
                 {completedCount}/{habits.length}
               </div>
+              <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                {completedMinutes}m / {totalMinutes}m logged
+              </div>
             </div>
             <div className="card">
               <div className="stat-label">Longest Streak</div>
@@ -328,51 +380,140 @@ export function HabitBoard({ initialUser, initialHabits }: Props) {
           </section>
 
           <section className="card">
-            <h2 style={{ fontSize: '1.25rem', marginBottom: '8px' }}>Today&apos;s ledger</h2>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+                flexWrap: 'wrap',
+                marginBottom: '8px',
+              }}
+            >
+              <h2 style={{ fontSize: '1.25rem', margin: 0 }}>Today&apos;s ledger</h2>
+              <div style={{ display: 'flex', gap: '6px' }} role="group" aria-label="Filter habits">
+                {(['all', 'pending', 'done'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    className={filter === tab ? 'btn-primary' : 'btn-secondary'}
+                    style={{ padding: '5px 11px', fontSize: '0.8rem', textTransform: 'capitalize' }}
+                    onClick={() => setFilter(tab)}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            </div>
             {habits.length === 0 ? (
               <p style={{ color: 'var(--text-secondary)', margin: '12px 0 0' }}>
                 No habits added yet. Create your first practice above.
               </p>
+            ) : visibleHabits.length === 0 ? (
+              <p style={{ color: 'var(--text-secondary)', margin: '12px 0 0' }}>
+                No {filter} habits match this view.
+              </p>
             ) : (
               <div>
-                {habits.map((h) => (
+                {visibleHabits.map((h) => (
                   <div key={h.id} className="habit-row">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <button
-                        type="button"
-                        aria-label={`Toggle ${h.title}`}
-                        onClick={() => void handleToggle(h.id)}
+                    {editingId === h.id ? (
+                      <form
+                        onSubmit={(e) => void handleSaveEdit(e, h.id)}
                         style={{
-                          background: 'transparent',
-                          border: 'none',
-                          padding: 0,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 130px 90px auto auto',
+                          gap: '8px',
+                          width: '100%',
+                          alignItems: 'center',
                         }}
                       >
-                        <CheckMarkIcon done={h.completedToday} />
-                      </button>
-                      <div>
-                        <div style={{ fontWeight: 500 }}>{h.title}</div>
-                        <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                          <span className={`badge ${h.completedToday ? 'badge-done' : 'badge-pending'}`}>
-                            {h.completedToday ? 'Done' : 'Pending'}
-                          </span>
-                          <span className="badge badge-cadence">{h.cadence}</span>
-                          <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                            {h.targetMinutes}m · {h.streakDays}d streak
-                          </span>
+                        <input
+                          aria-label="Edit habit title"
+                          className="input-field"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          required
+                        />
+                        <select
+                          aria-label="Edit cadence"
+                          className="input-field"
+                          value={editCadence}
+                          onChange={(e) => setEditCadence(e.target.value as 'daily' | 'weekdays')}
+                        >
+                          <option value="daily">Daily</option>
+                          <option value="weekdays">Weekdays</option>
+                        </select>
+                        <input
+                          aria-label="Edit minutes"
+                          type="number"
+                          min={1}
+                          max={480}
+                          className="input-field mono"
+                          value={editMinutes}
+                          onChange={(e) => setEditMinutes(e.target.value)}
+                        />
+                        <button type="submit" className="btn-primary" disabled={busy}>
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => setEditingId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    ) : (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <button
+                            type="button"
+                            aria-label={`Toggle ${h.title}`}
+                            onClick={() => void handleToggle(h.id)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              padding: 0,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                            }}
+                          >
+                            <CheckMarkIcon done={h.completedToday} />
+                          </button>
+                          <div>
+                            <div style={{ fontWeight: 500 }}>{h.title}</div>
+                            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                              <span className={`badge ${h.completedToday ? 'badge-done' : 'badge-pending'}`}>
+                                {h.completedToday ? 'Done' : 'Pending'}
+                              </span>
+                              <span className="badge badge-cadence">{h.cadence}</span>
+                              <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                                {h.targetMinutes}m · {h.streakDays}d streak
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      aria-label={`Delete ${h.title}`}
-                      onClick={() => void handleDelete(h.id)}
-                    >
-                      Remove
-                    </button>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            aria-label={`Edit ${h.title}`}
+                            onClick={() => startEdit(h)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            aria-label={`Delete ${h.title}`}
+                            onClick={() => void handleDelete(h.id)}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>

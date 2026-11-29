@@ -215,6 +215,52 @@ export async function toggleHabitCompletion(
   }
 }
 
+export async function updateUserHabit(
+  pool: Pool,
+  userId: number,
+  habitId: number,
+  input: { title?: string; cadence?: 'daily' | 'weekdays'; targetMinutes?: number },
+  todayIso = todayUtcIso(),
+): Promise<HabitItem | null> {
+  const res = await pool.query<{
+    id: string;
+    title: string;
+    cadence: 'daily' | 'weekdays';
+    target_minutes: number;
+    created_at: Date;
+  }>(
+    `UPDATE habits
+     SET title = COALESCE($1, title),
+         cadence = COALESCE($2, cadence),
+         target_minutes = COALESCE($3, target_minutes)
+     WHERE id = $4 AND user_id = $5
+     RETURNING id, title, cadence, target_minutes, created_at`,
+    [input.title ?? null, input.cadence ?? null, input.targetMinutes ?? null, habitId, userId],
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+
+  const logsRes = await pool.query<{ log_date: Date | string }>(
+    `SELECT log_date::text AS log_date
+     FROM habit_logs
+     WHERE habit_id = $1
+     ORDER BY log_date DESC`,
+    [habitId],
+  );
+  const dates = logsRes.rows.map((r) => String(r.log_date).slice(0, 10));
+
+  return {
+    id: Number(row.id),
+    title: row.title,
+    cadence: row.cadence,
+    targetMinutes: row.target_minutes,
+    completedToday: dates.includes(todayIso),
+    streakDays: computeStreak(dates, todayIso),
+    totalCompletions: dates.length,
+    createdAt: row.created_at.toISOString(),
+  };
+}
+
 export async function deleteUserHabit(pool: Pool, userId: number, habitId: number): Promise<boolean> {
   const res = await pool.query('DELETE FROM habits WHERE id = $1 AND user_id = $2', [
     habitId,
