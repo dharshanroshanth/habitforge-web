@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: habitforge
+          POSTGRES_PASSWORD: habitforge_dev
+          POSTGRES_DB: habitforge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U habitforge -d habitforge"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://habitforge:habitforge_dev@127.0.0.1:5432/habitforge
+      AUTH_SECRET: ci-test-secret-with-at-least-32-characters
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck & build Next.js
+        run: pnpm build
+
+      - name: Run unit tests
+        run: pnpm run test:unit
+
+      - name: Run PostgreSQL integration tests
+        run: pnpm run test:int
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install chromium --with-deps
+
+      - name: Run full-browser E2E test
+        run: pnpm run test:e2e
+
+      - name: Validate Docker Compose config
+        run: docker compose config --quiet
