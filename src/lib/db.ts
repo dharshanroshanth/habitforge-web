@@ -8,13 +8,15 @@ const globalForDb = globalThis as unknown as {
 };
 
 export function createPool(
-  connectionString = process.env.DATABASE_URL ??
+  connectionString = process.env.DATABASE_URL_POOLED ??
+    process.env.POSTGRES_URL ??
+    process.env.DATABASE_URL ??
     'postgresql://habitforge:habitforge_dev@127.0.0.1:5432/habitforge',
 ): Pool {
   return new Pool({
     connectionString,
     max: 10,
-    connectionTimeoutMillis: 3000,
+    connectionTimeoutMillis: 10_000,
     idleTimeoutMillis: 30_000,
     query_timeout: 5000,
   });

@@ -16,6 +16,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  outputFileTracingIncludes: {
+    '/**': ['./migrations/**/*'],
+  },
   turbopack: {
     root: import.meta.dirname,
   },
