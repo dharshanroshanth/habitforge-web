@@ -44,7 +44,10 @@ try {
   });
 
   const email = `e2e-${Date.now()}@example.com`;
-  await page.goto(baseUrl, { waitUntil: 'networkidle' });
+  const mainRes = await page.goto(baseUrl, { waitUntil: 'networkidle' });
+  assert.equal(mainRes?.headers()['x-content-type-options'], 'nosniff');
+  assert.equal(mainRes?.headers()['x-frame-options'], 'DENY');
+  assert.ok(mainRes?.headers()['content-security-policy']?.includes("frame-ancestors 'none'"));
 
   // 1. Register new user
   await page.click('button:has-text("Create account")');

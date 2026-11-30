@@ -2,9 +2,13 @@ import { NextResponse } from 'next/server';
 import { ensureMigrated, getPool } from '@/lib/db';
 import { registerUser } from '@/lib/habits';
 import { attachSessionCookie, handleApiError, isHttpsRequest } from '@/lib/http';
+import { enforceAuthRateLimit } from '@/lib/rate-limit';
 import { RegisterSchema } from '@/lib/validation';
 
 export async function POST(req: Request) {
+  const limited = enforceAuthRateLimit(req, 'register');
+  if (limited) return limited;
+
   try {
     const body = RegisterSchema.parse(await req.json());
     const pool = getPool();

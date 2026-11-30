@@ -6,6 +6,7 @@ import {
   verifySessionToken,
 } from '../src/lib/auth.js';
 import { computeStreak } from '../src/lib/habits.js';
+import { FixedWindowRateLimiter, getClientIp } from '../src/lib/rate-limit.js';
 import {
   CreateHabitSchema,
   RegisterSchema,
@@ -65,5 +66,22 @@ describe('auth, streak & validation unit tests', () => {
     expect(parseHabitId('12')).toBe(12);
     expect(parseHabitId('-1')).toBeNull();
     expect(parseHabitId('abc')).toBeNull();
+  });
+
+  it('enforces per-IP fixed-window auth rate limiting cleanly', () => {
+    const limiter = new FixedWindowRateLimiter(60_000, 2);
+    expect(limiter.check('login:1.2.3.4', 1_000).allowed).toBe(true);
+    expect(limiter.check('login:1.2.3.4', 2_000).allowed).toBe(true);
+    const blocked = limiter.check('login:1.2.3.4', 3_000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+    // Different IP still allowed and window resets after 60s
+    expect(limiter.check('login:9.9.9.9', 3_000).allowed).toBe(true);
+    expect(limiter.check('login:1.2.3.4', 61_001).allowed).toBe(true);
+
+    const req = new Request('https://example.com', {
+      headers: { 'x-forwarded-for': '203.0.113.5, 10.0.0.1' },
+    });
+    expect(getClientIp(req)).toBe('203.0.113.5');
   });
 });
