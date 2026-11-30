@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { ensureMigrated, getPool } from '@/lib/db';
 import { createUserHabit, listUserHabits } from '@/lib/habits';
-import { getSessionFromCookies, handleApiError } from '@/lib/http';
+import { getSessionFromCookies, handleApiError, rejectCrossOrigin } from '@/lib/http';
 import { CreateHabitSchema } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +22,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const csrf = rejectCrossOrigin(req);
+  if (csrf) return csrf;
   try {
     const session = await getSessionFromCookies();
     if (!session) {

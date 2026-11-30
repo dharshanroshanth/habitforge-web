@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { ensureMigrated, getPool } from '@/lib/db';
 import { authenticateUser } from '@/lib/habits';
-import { attachSessionCookie, handleApiError, isHttpsRequest } from '@/lib/http';
+import { attachSessionCookie, handleApiError, isHttpsRequest, rejectCrossOrigin } from '@/lib/http';
 import { enforceAuthRateLimit } from '@/lib/rate-limit';
 import { LoginSchema } from '@/lib/validation';
 
 export async function POST(req: Request) {
+  const csrf = rejectCrossOrigin(req);
+  if (csrf) return csrf;
   const limited = enforceAuthRateLimit(req, 'login');
   if (limited) return limited;
 

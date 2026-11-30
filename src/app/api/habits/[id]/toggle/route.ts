@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server';
 import { ensureMigrated, getPool } from '@/lib/db';
 import { toggleHabitCompletion } from '@/lib/habits';
-import { getSessionFromCookies, handleApiError } from '@/lib/http';
+import { getSessionFromCookies, handleApiError, rejectCrossOrigin } from '@/lib/http';
 import { parseHabitId } from '@/lib/validation';
 
 export async function POST(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const csrf = rejectCrossOrigin(req);
+  if (csrf) return csrf;
   try {
     const session = await getSessionFromCookies();
     if (!session) {

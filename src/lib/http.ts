@@ -39,19 +39,45 @@ export function attachSessionCookie(
   return res;
 }
 
-export function clearSessionCookie(res: NextResponse): NextResponse {
+export function clearSessionCookie(res: NextResponse, secure = false): NextResponse {
   res.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: '',
     httpOnly: true,
     sameSite: 'lax',
+    secure,
     path: '/',
     maxAge: 0,
   });
   return res;
 }
 
+export function rejectCrossOrigin(req: Request): NextResponse | null {
+  const origin = req.headers.get('origin');
+  if (!origin) return null;
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
+  if (!host) return null;
+  try {
+    const originHost = new URL(origin).host;
+    if (originHost !== host.split(',')[0]?.trim()) {
+      return NextResponse.json(
+        { error: 'forbidden', message: 'Cross-origin mutation rejected.' },
+        { status: 403 },
+      );
+    }
+    return null;
+  } catch {
+    return NextResponse.json({ error: 'forbidden', message: 'Invalid Origin header.' }, { status: 403 });
+  }
+}
+
 export function handleApiError(err: unknown): NextResponse {
+  if (err instanceof SyntaxError) {
+    return NextResponse.json(
+      { error: 'validation_error', message: 'Request body must be valid JSON.' },
+      { status: 400 },
+    );
+  }
   if (err instanceof ZodError) {
     return NextResponse.json(
       { error: 'validation_error', message: err.issues.map((i) => i.message).join('; ') },

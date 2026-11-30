@@ -7,6 +7,20 @@ const globalForDb = globalThis as unknown as {
   __hfMigrated?: Promise<void>;
 };
 
+export function normalizeDatabaseUrl(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    const isLocal = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
+    if (!isLocal && parsed.searchParams.get('sslmode') === 'require') {
+      parsed.searchParams.set('sslmode', 'verify-full');
+      return parsed.toString();
+    }
+    return raw;
+  } catch {
+    return raw;
+  }
+}
+
 export function createPool(
   connectionString = process.env.DATABASE_URL_POOLED ??
     process.env.POSTGRES_URL ??
@@ -14,7 +28,7 @@ export function createPool(
     'postgresql://habitforge:habitforge_dev@127.0.0.1:5432/habitforge',
 ): Pool {
   return new Pool({
-    connectionString,
+    connectionString: normalizeDatabaseUrl(connectionString),
     max: 10,
     connectionTimeoutMillis: 10_000,
     idleTimeoutMillis: 30_000,

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { ensureMigrated, getPool } from '@/lib/db';
 import { deleteUserHabit, updateUserHabit } from '@/lib/habits';
-import { getSessionFromCookies, handleApiError } from '@/lib/http';
+import { getSessionFromCookies, handleApiError, rejectCrossOrigin } from '@/lib/http';
 import { UpdateHabitSchema, parseHabitId } from '@/lib/validation';
 
 async function resolveAuthorizedHabit(
@@ -23,6 +23,8 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const csrf = rejectCrossOrigin(req);
+  if (csrf) return csrf;
   try {
     const auth = await resolveAuthorizedHabit(context);
     if (auth instanceof NextResponse) return auth;
@@ -41,9 +43,11 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const csrf = rejectCrossOrigin(req);
+  if (csrf) return csrf;
   try {
     const auth = await resolveAuthorizedHabit(context);
     if (auth instanceof NextResponse) return auth;

@@ -6,6 +6,8 @@ import {
   verifySessionToken,
 } from '../src/lib/auth.js';
 import { computeStreak } from '../src/lib/habits.js';
+import { normalizeDatabaseUrl } from '../src/lib/db.js';
+import { handleApiError, rejectCrossOrigin } from '../src/lib/http.js';
 import { FixedWindowRateLimiter, getClientIp } from '../src/lib/rate-limit.js';
 import {
   CreateHabitSchema,
@@ -83,5 +85,29 @@ describe('auth, streak & validation unit tests', () => {
       headers: { 'x-forwarded-for': '203.0.113.5, 10.0.0.1' },
     });
     expect(getClientIp(req)).toBe('203.0.113.5');
+  });
+
+  it('normalizes remote sslmode, rejects cross-origin mutations, and returns 400 on bad JSON', async () => {
+    expect(
+      normalizeDatabaseUrl('postgresql://u:p@ep-cool.neon.tech/neondb?sslmode=require'),
+    ).toBe('postgresql://u:p@ep-cool.neon.tech/neondb?sslmode=verify-full');
+    expect(normalizeDatabaseUrl('postgresql://u:p@127.0.0.1:5432/db?sslmode=require')).toBe(
+      'postgresql://u:p@127.0.0.1:5432/db?sslmode=require',
+    );
+
+    const sameOriginReq = new Request('https://app.example.com/api/habits', {
+      method: 'POST',
+      headers: { host: 'app.example.com', origin: 'https://app.example.com' },
+    });
+    expect(rejectCrossOrigin(sameOriginReq)).toBeNull();
+
+    const crossOriginReq = new Request('https://app.example.com/api/habits', {
+      method: 'POST',
+      headers: { host: 'app.example.com', origin: 'https://evil.example.com' },
+    });
+    expect(rejectCrossOrigin(crossOriginReq)?.status).toBe(403);
+
+    const badJsonRes = handleApiError(new SyntaxError('Unexpected token'));
+    expect(badJsonRes.status).toBe(400);
   });
 });
